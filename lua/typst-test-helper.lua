@@ -369,12 +369,19 @@ function M.open_pdf()
     local test = require_test_at_cursor()
     if not test then return end
 
-    -- TODO:
     local ref_path, live_path = pdf_paths(test.name)
     if ref_path then
         vim.ui.open(ref_path)
     end
     vim.ui.open(live_path)
+end
+
+function M.read_pdf()
+    local test = require_test_at_cursor()
+    if not test then return end
+
+    local ref_path, live_path = pdf_paths(test.name)
+    open_diff(ref_path, live_path)
 end
 
 function M.read_pdftags()
@@ -477,6 +484,7 @@ local function complete_command(arglead, line)
             "open-svg",
             "read-svg",
             "open-pdf",
+            "read-pdf",
             "read-pdftags",
             "open-html",
             "read-html",
@@ -542,6 +550,8 @@ local function exec_command(params)
         M.read_svg()
     elseif cmd == "open-pdf" then
         M.open_pdf()
+    elseif cmd == "read-pdf" then
+        M.read_pdf()
     elseif cmd == "read-pdftags" then
         M.read_pdftags()
     elseif cmd == "open-html" then
