@@ -79,7 +79,7 @@ end
 ---@param name string
 ---@return string
 ---@return string
-local function render_paths(name)
+local function png_paths(name)
     local root_dir = vim.fs.root(0, ".git")
     local ref_path = vim.fs.joinpath(root_dir, string.format("tests/ref/render/%s.png", name))
     local live_path = vim.fs.joinpath(root_dir, string.format("tests/store/render/%s.png", name))
@@ -335,7 +335,7 @@ function M.open_render(prg)
     local test = require_test_at_cursor()
     if not test then return end
 
-    local ref_path, live_path = render_paths(test.name)
+    local ref_path, live_path = png_paths(test.name)
     open_image_diff(prg, ref_path, live_path)
 end
 
@@ -409,6 +409,41 @@ function M.open_svg(prg)
     open_image_diff(prg, ref_path, live_path)
 end
 
+---@param name string
+---@param format "html"|"png"|"svg"|"pdf"|"pdftags"
+---@param kind "ref"|"live"|nil
+function M.path_of(name, format, kind)
+    if name == nil then
+        vim.notify("missing argument `name`")
+        return
+    end
+    if format == nil then
+        vim.notify("missing argument `format`")
+        return
+    end
+    kind = kind or "live"
+
+    local get = {
+        html = html_paths,
+        png = png_paths,
+        svg = svg_paths,
+        pdf = pdf_paths,
+        pdftags = pdftags_paths,
+    }
+
+    local ref_path, live_path = get[format](name)
+    return kind == "live" and live_path or ref_path
+end
+
+---@param format "html"|"png"|"svg"|"pdf"|"pdftags"
+---@param kind "ref"|"live"|nil
+function M.path_of_this(format, kind)
+    local test = require_test_at_cursor()
+    if not test then return end
+
+    return M.path_of(test.name, format, kind)
+end
+
 ---@param args string[]?
 function M.run(args)
     run_testit(unpack(args or {}))
@@ -446,6 +481,17 @@ function M.undangle()
     run_testit("undangle")
 end
 
+local formats = {
+    "html",
+    "png",
+    "svg",
+    "pdf",
+    "pdftags",
+}
+local kinds = {
+    "ref",
+    "live",
+}
 local cli_args = {
     "--update",
     "--scale=",
@@ -470,6 +516,10 @@ local function complete_command(arglead, line)
         return {}
     end
 
+    local function prefix(arg)
+        return vim.startswith(arg, arglead)
+    end
+
     local args = words:totable()
     if #args == 0 then
         local cmds = {
@@ -480,7 +530,7 @@ local function complete_command(arglead, line)
             "undangle",
             "open-report",
 
-            "open-render",
+            "open-png",
             "open-svg",
             "read-svg",
             "open-pdf",
@@ -488,29 +538,46 @@ local function complete_command(arglead, line)
             "read-pdftags",
             "open-html",
             "read-html",
+
+            "path-of",
+            "path-of-this",
         }
         return vim.iter(cmds)
-            :filter(function(c) return vim.startswith(c, arglead) end)
+            :filter(prefix)
             :totable()
     end
 
     if cmd == "run" then
         return vim.iter(cli_args)
-            :filter(function(arg) return vim.startswith(arg, arglead) end)
+            :filter(prefix)
             :filter(function(arg) return not vim.tbl_contains(args, arg) end)
             :totable()
     elseif cmd == "run-this" then
         return vim.iter(cli_args)
-            :filter(function(arg) return vim.startswith(arg, arglead) end)
+            :filter(prefix)
             :filter(function(arg) return not vim.tbl_contains(args, arg) end)
             :totable()
     elseif cmd == "run-last" then
         return {}
-    elseif cmd == "open-render" then
+    elseif cmd == "open-png" then
         if #args == 1 then
-            return vim.iter(cfg.programs)
+            return vim.iter()
                 :map(function(prg, _) return prg end)
-                :filter(function(prg) return vim.startswith(prg, arglead) end)
+                :filter(prefix)
+                :totable()
+        end
+    elseif cmd == "path-of" or cmd == "path-of-this" then
+        local n = #args
+        if cmd == "path-of" then
+            n = n - 1
+        end
+        if n == 1 then
+            return vim.iter(formats)
+                :filter(prefix)
+                :totable()
+        elseif n == 2 then
+            return vim.iter(kinds)
+                :filter(prefix)
                 :totable()
         end
     end
@@ -542,8 +609,8 @@ local function exec_command(params)
         M.undangle()
     elseif cmd == "open-report" then
         vim.ui.open("tests/store/report.html")
-    elseif cmd == "open-render" then
-        M.open_render(words:next())
+    elseif cmd == "open-png" then
+        M.open_png(words:next())
     elseif cmd == "open-svg" then
         M.open_svg(words:next())
     elseif cmd == "read-svg" then
@@ -558,6 +625,12 @@ local function exec_command(params)
         M.open_html()
     elseif cmd == "read-html" then
         M.read_html()
+    elseif cmd == "path-of" then
+        local args = words:totable()
+        print(M.path_of(unpack(args)))
+    elseif cmd == "path-of-this" then
+        local args = words:totable()
+        print(M.path_of_this(unpack(args)))
     else
         print(string.format("unknown sub command `%s`", cmd))
     end
